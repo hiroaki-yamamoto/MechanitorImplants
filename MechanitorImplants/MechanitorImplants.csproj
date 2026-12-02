@@ -12,6 +12,12 @@
     <PackageReference Include="Lib.Harmony" Version="3.0.0-rc.8" ExcludeAssets="runtime" />
   </ItemGroup>
 
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>MechanitorImplants.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
       <DebugSymbols>true</DebugSymbols>
       <DebugType>portable</DebugType>

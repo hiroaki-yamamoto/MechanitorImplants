@@ -1,5 +1,4 @@
-using System.Collections.Generic;
-using System.Threading;
+using System.Reflection;
 using HarmonyLib;
 using RimWorld;
 using Verse;
@@ -13,39 +12,46 @@ namespace MechanitorImplants
   /// </summary>
   public static class HarmonyBootstrap
   {
-    private static int _patched;
+    private const string HarmonyId = "hyamamoto.MechanitorImplants";
+
+    private static readonly Lock PatchLock = new();
+    private static volatile bool _patched;
 
     /// <summary>
     /// Applies the Harmony postfix on
     /// <see cref="RecipeDefGenerator.ImpliedRecipeDefs"/> once in a
-    /// thread-safe manner. Must be called from
+    /// thread-safe manner. Concurrent callers wait until patching completes
+    /// before returning. Must be called from
     /// <see cref="MechanitorImplantsMod"/> construction, before implied defs
     /// are generated.
     /// </summary>
     public static void EnsurePatched()
     {
-      if (Interlocked.CompareExchange(ref _patched, 1, 0) != 0)
+      if (_patched)
       {
         return;
       }
 
-      var target = AccessTools.Method(
-        typeof(RecipeDefGenerator),
-        nameof(RecipeDefGenerator.ImpliedRecipeDefs),
-        new[] { typeof(bool) });
-      var postfix = AccessTools.Method(
-        typeof(HarmonyBootstrap),
-        nameof(ImpliedRecipeDefsPostfix));
-
-      if (target == null || postfix == null)
+      lock (PatchLock)
       {
-        Log.Error(
-          "[MechanitorImplants] Failed to locate RecipeDefGenerator.ImpliedRecipeDefs or postfix method; surgery recipes will not be generated.");
-        return;
-      }
+        if (_patched)
+        {
+          return;
+        }
 
-      Harmony harmony = new Harmony("hyamamoto.MechanitorImplants");
-      harmony.Patch(target, postfix: new HarmonyMethod(postfix));
+        // Resolve MethodInfo via strongly-typed delegates rather than
+        // string-based reflection so signature mismatches fail at build time.
+        MethodInfo target =
+          ((Func<bool, IEnumerable<RecipeDef>>)
+            RecipeDefGenerator.ImpliedRecipeDefs).Method;
+        MethodInfo postfix =
+          ((Func<IEnumerable<RecipeDef>?, bool, IEnumerable<RecipeDef>>)
+            ImpliedRecipeDefsPostfix).Method;
+
+        Harmony harmony = new(HarmonyId);
+        harmony.Patch(target, postfix: new HarmonyMethod(postfix));
+        _patched = true;
+      }
     }
 
     private static IEnumerable<RecipeDef> ImpliedRecipeDefsPostfix(

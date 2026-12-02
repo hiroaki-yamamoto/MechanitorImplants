@@ -64,13 +64,16 @@ namespace MechanitorImplants.Tests
 
       Assert.Equal(
         RemoveEligibility.NotApplicable,
-        MechtechImplantRules.EvaluateRemove(false, true, false, 0, MechlinkSpec));
+        MechtechImplantRules.EvaluateRemove(
+          false, true, false, 0, MechlinkSpec));
       Assert.Equal(
         RemoveEligibility.NotApplicable,
-        MechtechImplantRules.EvaluateRemove(true, false, false, 1, MechlinkSpec));
+        MechtechImplantRules.EvaluateRemove(
+          true, false, false, 1, MechlinkSpec));
       Assert.Equal(
         RemoveEligibility.Eligible,
-        MechtechImplantRules.EvaluateRemove(true, true, false, 1, MechlinkSpec));
+        MechtechImplantRules.EvaluateRemove(
+          true, true, false, 1, MechlinkSpec));
     }
 
     [Fact]
@@ -287,6 +290,73 @@ namespace MechanitorImplants.Tests
         RemoveEligibility.Eligible,
         MechtechImplantRules.EvaluateRemove(
           true, true, false, 1, ControlSublinkSpec));
+    }
+
+    [Fact]
+    public void BoundarySeverities_EnforceZeroAndNonPositiveLimits()
+    {
+      ImplantTierSpec zeroCapSpec = new(true, false, 0f, 0f, 6f);
+      ImplantTierSpec zeroHediffCapSpec = new(true, false, 0f, 3f, 0f);
+      ImplantTierSpec positiveMinNoReqSpec = new(true, false, 2f, 4f, 6f);
+
+      Assert.Equal(
+        InstallEligibility.MaxLevelReached,
+        MechtechImplantRules.EvaluateInstall(false, false, 0, zeroCapSpec));
+      Assert.Equal(
+        InstallEligibility.MaxLevelReached,
+        MechtechImplantRules.EvaluateInstall(
+          false, false, 0, zeroHediffCapSpec));
+      Assert.Equal(
+        InstallEligibility.BelowMinLevel,
+        MechtechImplantRules.EvaluateInstall(
+          false, false, 0, positiveMinNoReqSpec));
+
+      Assert.Equal(
+        RemoveEligibility.NotApplicable,
+        MechtechImplantRules.EvaluateRemove(true, true, true, 0, zeroCapSpec));
+      Assert.Equal(
+        RemoveEligibility.NotApplicable,
+        MechtechImplantRules.EvaluateRemove(true, true, true, 1, zeroCapSpec));
+      Assert.Equal(
+        RemoveEligibility.NotApplicable,
+        MechtechImplantRules.EvaluateRemove(
+          true, true, true, 1, positiveMinNoReqSpec));
+    }
+
+    [Fact]
+    public void EvaluateInstallAndRemove_AreThreadSafeUnderParallelExecution()
+    {
+      Parallel.For(0, 1000, i =>
+      {
+        int level = i % 7;
+        bool hasHediff = level > 0;
+        InstallEligibility stdInstall = MechtechImplantRules.EvaluateInstall(
+          hasHediff, hasHediff, level, ControlSublinkSpec);
+        RemoveEligibility stdRemove = MechtechImplantRules.EvaluateRemove(
+          hasHediff, true, hasHediff, level, ControlSublinkSpec);
+
+        if (level < 3)
+        {
+          Assert.Equal(InstallEligibility.Eligible, stdInstall);
+        }
+        else
+        {
+          Assert.Equal(InstallEligibility.MaxLevelReached, stdInstall);
+        }
+
+        if (level == 0)
+        {
+          Assert.Equal(RemoveEligibility.NotApplicable, stdRemove);
+        }
+        else if (level <= 3)
+        {
+          Assert.Equal(RemoveEligibility.Eligible, stdRemove);
+        }
+        else
+        {
+          Assert.Equal(RemoveEligibility.MustRemoveHigherTierFirst, stdRemove);
+        }
+      });
     }
   }
 }

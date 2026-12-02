@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using System.Linq;
 using RimWorld;
 using Verse;
 
@@ -10,15 +8,14 @@ namespace MechanitorImplants
   /// pawn, decrementing stackable <see cref="Hediff_Level"/> implants and
   /// enforcing descending-order tier removal.
   /// </summary>
-  public class Recipe_RemoveMechtechImplant : Recipe_Surgery
+  public class Recipe_RemoveMechtechImplant : Recipe_MechtechImplantSurgery
   {
     /// <inheritdoc />
     public override IEnumerable<BodyPartRecord?> GetPartsToApplyOn(
       Pawn pawn,
       RecipeDef recipe)
     {
-      MechtechSurgeryExtension? ext =
-        recipe.GetModExtension<MechtechSurgeryExtension>();
+      MechtechSurgeryExtension? ext = GetExtension(recipe);
       if (ext == null)
       {
         yield break;
@@ -31,35 +28,17 @@ namespace MechanitorImplants
       for (int i = 0; i < hediffs.Count; i++)
       {
         Hediff hediff = hediffs[i];
-        if (hediff.def != ext.hediffDef || !hediff.Visible)
+        if (!MechtechSurgeryUtility.IsMatchingRemoveTarget(
+          pawn,
+          recipe,
+          ext,
+          hediff))
         {
           continue;
         }
 
-        if (recipe.targetsBodyPart)
-        {
-          if (hediff.Part == null
-            || hediff.Part.def != ext.targetBodyPart
-            || pawn.health.hediffSet.PartIsMissing(hediff.Part))
-          {
-            continue;
-          }
-        }
-        else if (hediff.Part != null)
-        {
-          continue;
-        }
-
-        (bool hasHediff, bool isLevelHediff, int level) =
-          MechtechSurgeryUtility.GetHediffLevelState(hediff);
-        RemoveEligibility eligibility = MechtechImplantRules.EvaluateRemove(
-          hasHediff,
-          hediff.Visible,
-          isLevelHediff,
-          level,
-          ext.ToTierSpec());
-
-        if (eligibility == RemoveEligibility.NotApplicable)
+        if (EvaluateHediffRemove(hediff, ext)
+          == RemoveEligibility.NotApplicable)
         {
           continue;
         }
@@ -76,7 +55,7 @@ namespace MechanitorImplants
         }
         else
         {
-          yieldedParts ??= new HashSet<BodyPartRecord>();
+          yieldedParts ??= [];
           if (yieldedParts.Add(hediff.Part))
           {
             yield return hediff.Part;
@@ -86,22 +65,11 @@ namespace MechanitorImplants
     }
 
     /// <inheritdoc />
-    public override AcceptanceReport AvailableReport(
-      Thing thing,
-      BodyPartRecord? part = null)
+    protected override AcceptanceReport EvaluateAvailability(
+      Pawn pawn,
+      BodyPartRecord? part,
+      MechtechSurgeryExtension ext)
     {
-      AcceptanceReport baseReport = base.AvailableReport(thing, part);
-      if (!baseReport.Accepted)
-      {
-        return baseReport;
-      }
-
-      if (thing is not Pawn pawn
-        || recipe.GetModExtension<MechtechSurgeryExtension>() is not { } ext)
-      {
-        return false;
-      }
-
       if (part != null)
       {
         return EvaluatePartReport(pawn, part, ext);
@@ -112,34 +80,16 @@ namespace MechanitorImplants
       for (int i = 0; i < hediffs.Count; i++)
       {
         Hediff hediff = hediffs[i];
-        if (hediff.def != ext.hediffDef || !hediff.Visible)
+        if (!MechtechSurgeryUtility.IsMatchingRemoveTarget(
+          pawn,
+          recipe,
+          ext,
+          hediff))
         {
           continue;
         }
 
-        if (recipe.targetsBodyPart)
-        {
-          if (hediff.Part == null
-            || hediff.Part.def != ext.targetBodyPart
-            || pawn.health.hediffSet.PartIsMissing(hediff.Part))
-          {
-            continue;
-          }
-        }
-        else if (hediff.Part != null)
-        {
-          continue;
-        }
-
-        (bool hasHediff, bool isLevelHediff, int level) =
-          MechtechSurgeryUtility.GetHediffLevelState(hediff);
-        RemoveEligibility eligibility = MechtechImplantRules.EvaluateRemove(
-          hasHediff,
-          hediff.Visible,
-          isLevelHediff,
-          level,
-          ext.ToTierSpec());
-
+        RemoveEligibility eligibility = EvaluateHediffRemove(hediff, ext);
         if (eligibility == RemoveEligibility.Eligible)
         {
           return true;
@@ -156,19 +106,6 @@ namespace MechanitorImplants
       }
 
       return false;
-    }
-
-    /// <inheritdoc />
-    public override bool AvailableOnNow(Thing thing, BodyPartRecord? part = null)
-    {
-      return base.AvailableOnNow(thing, part);
-    }
-
-    /// <inheritdoc />
-    public override bool CompletableEver(Pawn surgeryTarget)
-    {
-      return base.CompletableEver(surgeryTarget)
-        && AvailableReport(surgeryTarget, null).Accepted;
     }
 
     /// <inheritdoc />
@@ -195,14 +132,12 @@ namespace MechanitorImplants
         TaleRecorder.RecordTale(TaleDefOf.DidSurgery, billDoer, pawn);
       }
 
-      if (part != null
-        && !pawn.health.hediffSet.GetNotMissingParts().Contains(part))
+      if (part != null && pawn.health.hediffSet.PartIsMissing(part))
       {
         return;
       }
 
-      MechtechSurgeryExtension? ext =
-        recipe.GetModExtension<MechtechSurgeryExtension>();
+      MechtechSurgeryExtension? ext = GetExtension(recipe);
       if (ext == null)
       {
         return;
@@ -213,37 +148,19 @@ namespace MechanitorImplants
         part,
         ext.hediffDef,
         requireVisible: true);
-      if (hediff == null)
-      {
-        return;
-      }
-
-      (bool hasHediff, bool isLevelHediff, int level) =
-        MechtechSurgeryUtility.GetHediffLevelState(hediff);
-      if (MechtechImplantRules.EvaluateRemove(
-        hasHediff,
-        hediff.Visible,
-        isLevelHediff,
-        level,
-        ext.ToTierSpec()) != RemoveEligibility.Eligible)
+      if (hediff == null
+        || EvaluateHediffRemove(hediff, ext) != RemoveEligibility.Eligible)
       {
         return;
       }
 
       SpawnExtractedImplant(pawn, billDoer, ext);
 
-      if (hediff is Hediff_Level levelHediff && ext.canUpgrade)
+      if (hediff is Hediff_Level levelHediff
+        && ext.canUpgrade
+        && levelHediff.level > 1)
       {
-        if (levelHediff.level > 1)
-        {
-          levelHediff.ChangeLevel(-1);
-          levelHediff.Severity = levelHediff.level;
-          pawn.health.Notify_HediffChanged(levelHediff);
-        }
-        else
-        {
-          pawn.health.RemoveHediff(levelHediff);
-        }
+        MechtechSurgeryUtility.AdjustHediffLevel(pawn, levelHediff, delta: -1);
       }
       else
       {
@@ -256,6 +173,21 @@ namespace MechanitorImplants
       }
     }
 
+    private static RemoveEligibility EvaluateHediffRemove(
+      Hediff? hediff,
+      MechtechSurgeryExtension ext)
+    {
+      (bool hasHediff, bool isLevelHediff, int level) =
+        MechtechSurgeryUtility.GetHediffLevelState(hediff);
+
+      return MechtechImplantRules.EvaluateRemove(
+        hasHediff,
+        hediff?.Visible ?? false,
+        isLevelHediff,
+        level,
+        ext.ToTierSpec());
+    }
+
     private static AcceptanceReport EvaluatePartReport(
       Pawn pawn,
       BodyPartRecord part,
@@ -266,17 +198,8 @@ namespace MechanitorImplants
         part,
         ext.hediffDef,
         requireVisible: true);
-      (bool hasHediff, bool isLevelHediff, int level) =
-        MechtechSurgeryUtility.GetHediffLevelState(hediff);
 
-      RemoveEligibility eligibility = MechtechImplantRules.EvaluateRemove(
-        hasHediff,
-        hediff?.Visible ?? false,
-        isLevelHediff,
-        level,
-        ext.ToTierSpec());
-
-      return eligibility switch
+      return EvaluateHediffRemove(hediff, ext) switch
       {
         RemoveEligibility.Eligible => true,
         RemoveEligibility.MustRemoveHigherTierFirst =>

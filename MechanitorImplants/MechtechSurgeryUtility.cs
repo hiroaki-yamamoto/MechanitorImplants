@@ -1,19 +1,17 @@
-using System.Collections.Generic;
-using RimWorld;
 using Verse;
 
 namespace MechanitorImplants
 {
   /// <summary>
-  /// Shared lookup and state-inspection helpers used by both mechanitor
-  /// implant install and remove surgery workers.
+  /// Shared stateless lookup and state-transition helpers used by both
+  /// mechanitor implant install and remove surgery workers.
   /// </summary>
   internal static class MechtechSurgeryUtility
   {
     /// <summary>
-    /// Finds the first <see cref="Hediff"/> matching <paramref name="hediffDef"/>
-    /// on <paramref name="part"/> (or on the whole pawn when
-    /// <paramref name="part"/> is <c>null</c>).
+    /// Finds the first <see cref="Hediff"/> matching
+    /// <paramref name="hediffDef"/> on <paramref name="part"/> (or on the
+    /// whole pawn when <paramref name="part"/> is <c>null</c>).
     /// </summary>
     public static Hediff? FindHediffOnPart(
       Pawn pawn,
@@ -33,6 +31,45 @@ namespace MechanitorImplants
         }
       }
       return null;
+    }
+
+    /// <summary>
+    /// In a single pass over <paramref name="pawn"/>'s hediffs, verifies that
+    /// every hediff on <paramref name="part"/> is compatible with
+    /// <paramref name="recipe"/> and simultaneously locates the first matching
+    /// <paramref name="hediffDef"/> on <paramref name="part"/>.
+    /// </summary>
+    /// <returns>
+    /// <c>true</c> if all hediffs on <paramref name="part"/> are compatible;
+    /// otherwise <c>false</c>.
+    /// </returns>
+    public static bool TryFindCompatibleHediffOnPart(
+      Pawn pawn,
+      BodyPartRecord? part,
+      RecipeDef recipe,
+      HediffDef hediffDef,
+      out Hediff? matchingHediff)
+    {
+      matchingHediff = null;
+      List<Hediff> hediffs = pawn.health.hediffSet.hediffs;
+      for (int i = 0; i < hediffs.Count; i++)
+      {
+        Hediff hediff = hediffs[i];
+        if (hediff.Part != part)
+        {
+          continue;
+        }
+        if (!recipe.CompatibleWithHediff(hediff.def))
+        {
+          matchingHediff = null;
+          return false;
+        }
+        if (matchingHediff == null && hediff.def == hediffDef)
+        {
+          matchingHediff = hediff;
+        }
+      }
+      return true;
     }
 
     /// <summary>
@@ -68,13 +105,14 @@ namespace MechanitorImplants
         yield break;
       }
 
-      foreach (BodyPartRecord record in pawn.health.hediffSet.GetNotMissingParts())
+      HediffSet hediffSet = pawn.health.hediffSet;
+      foreach (BodyPartRecord record in hediffSet.GetNotMissingParts())
       {
         if (record.def != ext.targetBodyPart)
         {
           continue;
         }
-        if (pawn.health.hediffSet.PartOrAnyAncestorHasDirectlyAddedParts(record))
+        if (hediffSet.PartOrAnyAncestorHasDirectlyAddedParts(record))
         {
           continue;
         }
@@ -83,24 +121,44 @@ namespace MechanitorImplants
     }
 
     /// <summary>
-    /// Checks whether all <see cref="Hediff"/>s currently on
-    /// <paramref name="part"/> are compatible with <paramref name="recipe"/>.
+    /// Determines whether <paramref name="hediff"/> is a visible removal
+    /// candidate matching <paramref name="recipe"/> and <paramref name="ext"/>
+    /// on a non-missing target body part.
     /// </summary>
-    public static bool ArePartHediffsCompatible(
+    public static bool IsMatchingRemoveTarget(
       Pawn pawn,
-      BodyPartRecord? part,
-      RecipeDef recipe)
+      RecipeDef recipe,
+      MechtechSurgeryExtension ext,
+      Hediff hediff)
     {
-      List<Hediff> hediffs = pawn.health.hediffSet.hediffs;
-      for (int i = 0; i < hediffs.Count; i++)
+      if (hediff.def != ext.hediffDef || !hediff.Visible)
       {
-        Hediff hediff = hediffs[i];
-        if (hediff.Part == part && !recipe.CompatibleWithHediff(hediff.def))
-        {
-          return false;
-        }
+        return false;
       }
-      return true;
+
+      if (recipe.targetsBodyPart)
+      {
+        return hediff.Part != null
+          && hediff.Part.def == ext.targetBodyPart
+          && !pawn.health.hediffSet.PartIsMissing(hediff.Part);
+      }
+
+      return hediff.Part == null;
+    }
+
+    /// <summary>
+    /// Adjusts a <see cref="Hediff_Level"/> by <paramref name="delta"/> and
+    /// synchronizes its severity and pawn health cache immediately on the
+    /// current tick.
+    /// </summary>
+    public static void AdjustHediffLevel(
+      Pawn pawn,
+      Hediff_Level levelHediff,
+      int delta)
+    {
+      levelHediff.ChangeLevel(delta);
+      levelHediff.Severity = levelHediff.level;
+      pawn.health.Notify_HediffChanged(levelHediff);
     }
   }
 }

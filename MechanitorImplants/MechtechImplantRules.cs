@@ -1,5 +1,3 @@
-using System;
-
 namespace MechanitorImplants
 {
   /// <summary>
@@ -131,6 +129,8 @@ namespace MechanitorImplants
       int currentLevel,
       ImplantTierSpec spec)
     {
+      float effectiveMax = Math.Min(spec.MaxSeverity, spec.HediffMaxSeverity);
+
       if (!hasHediff)
       {
         if (spec.RequiresExistingHediff)
@@ -141,7 +141,7 @@ namespace MechanitorImplants
         {
           return InstallEligibility.BelowMinLevel;
         }
-        if (spec.MaxSeverity <= 0f)
+        if (effectiveMax <= 0f)
         {
           return InstallEligibility.MaxLevelReached;
         }
@@ -157,7 +157,6 @@ namespace MechanitorImplants
         return InstallEligibility.IncompatibleHediffType;
       }
 
-      float effectiveMax = Math.Min(spec.MaxSeverity, spec.HediffMaxSeverity);
       if (currentLevel >= effectiveMax)
       {
         return InstallEligibility.MaxLevelReached;

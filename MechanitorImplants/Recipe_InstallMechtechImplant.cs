@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using RimWorld;
 using RimWorld.QuestGen;
 using Verse;
@@ -11,25 +10,14 @@ namespace MechanitorImplants
   /// humanlike pawn, preserving vanilla stacking, tier prerequisites, and
   /// mechlink lifecycle behavior.
   /// </summary>
-  public class Recipe_InstallMechtechImplant : Recipe_Surgery
+  public class Recipe_InstallMechtechImplant : Recipe_MechtechImplantSurgery
   {
     /// <inheritdoc />
-    public override AcceptanceReport AvailableReport(
-      Thing thing,
-      BodyPartRecord? part = null)
+    protected override AcceptanceReport EvaluateAvailability(
+      Pawn pawn,
+      BodyPartRecord? part,
+      MechtechSurgeryExtension ext)
     {
-      AcceptanceReport baseReport = base.AvailableReport(thing, part);
-      if (!baseReport.Accepted)
-      {
-        return baseReport;
-      }
-
-      if (thing is not Pawn pawn
-        || recipe.GetModExtension<MechtechSurgeryExtension>() is not { } ext)
-      {
-        return false;
-      }
-
       if (ext.userMustHaveHediff != null
         && !pawn.health.hediffSet.HasHediff(ext.userMustHaveHediff))
       {
@@ -71,8 +59,7 @@ namespace MechanitorImplants
       Pawn pawn,
       RecipeDef recipe)
     {
-      MechtechSurgeryExtension? ext =
-        recipe.GetModExtension<MechtechSurgeryExtension>();
+      MechtechSurgeryExtension? ext = GetExtension(recipe);
       if (ext == null)
       {
         yield break;
@@ -98,23 +85,9 @@ namespace MechanitorImplants
     }
 
     /// <inheritdoc />
-    public override bool AvailableOnNow(Thing thing, BodyPartRecord? part = null)
-    {
-      return base.AvailableOnNow(thing, part);
-    }
-
-    /// <inheritdoc />
-    public override bool CompletableEver(Pawn surgeryTarget)
-    {
-      return base.CompletableEver(surgeryTarget)
-        && AvailableReport(surgeryTarget, null).Accepted;
-    }
-
-    /// <inheritdoc />
     public override TaggedString GetConfirmation(Pawn pawn)
     {
-      MechtechSurgeryExtension? ext =
-        recipe.GetModExtension<MechtechSurgeryExtension>();
+      MechtechSurgeryExtension? ext = GetExtension(recipe);
       if (ext != null && ext.isMechlink)
       {
         if (pawn.WorkTypeIsDisabled(WorkTypeDefOf.Smithing))
@@ -146,33 +119,30 @@ namespace MechanitorImplants
         TaleRecorder.RecordTale(TaleDefOf.DidSurgery, billDoer, pawn);
       }
 
-      MechtechSurgeryExtension? ext =
-        recipe.GetModExtension<MechtechSurgeryExtension>();
+      MechtechSurgeryExtension? ext = GetExtension(recipe);
       if (ext == null)
       {
         Log.Warning(
-          $"[MechanitorImplants] Missing MechtechSurgeryExtension on {recipe.defName}.");
+          "[MechanitorImplants] Missing MechtechSurgeryExtension on "
+          + $"{recipe.defName}.");
         return;
       }
 
-      if (!ValidatePreMutation(pawn, part, ext))
+      if (!TryValidateAndFindExisting(pawn, part, ext, out Hediff? existing))
       {
         Log.Warning(
-          $"[MechanitorImplants] Aborted {recipe.defName} on {pawn.LabelShort}: preconditions no longer met.");
+          $"[MechanitorImplants] Aborted {recipe.defName} on "
+          + $"{pawn.LabelShort}: preconditions no longer met.");
         return;
       }
 
-      Hediff? existing =
-        MechtechSurgeryUtility.FindHediffOnPart(pawn, part, ext.hediffDef);
       if (existing == null)
       {
         pawn.health.AddHediff(ext.hediffDef, part);
       }
       else if (ext.canUpgrade && existing is Hediff_Level levelHediff)
       {
-        levelHediff.ChangeLevel(1);
-        levelHediff.Severity = levelHediff.level;
-        pawn.health.Notify_HediffChanged(levelHediff);
+        MechtechSurgeryUtility.AdjustHediffLevel(pawn, levelHediff, delta: 1);
       }
 
       TriggerInstallEffects(pawn, ext, ingredients);
@@ -217,13 +187,16 @@ namespace MechanitorImplants
         return false;
       }
 
-      if (!MechtechSurgeryUtility.ArePartHediffsCompatible(pawn, part, recipe))
+      if (!MechtechSurgeryUtility.TryFindCompatibleHediffOnPart(
+        pawn,
+        part,
+        recipe,
+        ext.hediffDef,
+        out Hediff? existing))
       {
         return false;
       }
 
-      Hediff? existing =
-        MechtechSurgeryUtility.FindHediffOnPart(pawn, part, ext.hediffDef);
       (bool hasHediff, bool isLevelHediff, int level) =
         MechtechSurgeryUtility.GetHediffLevelState(existing);
 
@@ -240,11 +213,14 @@ namespace MechanitorImplants
         || eligibility == InstallEligibility.BelowMinLevel;
     }
 
-    private static bool ValidatePreMutation(
+    private static bool TryValidateAndFindExisting(
       Pawn pawn,
       BodyPartRecord? part,
-      MechtechSurgeryExtension ext)
+      MechtechSurgeryExtension ext,
+      out Hediff? existing)
     {
+      existing = null;
+
       if (part != null && pawn.health.hediffSet.PartIsMissing(part))
       {
         return false;
@@ -263,7 +239,7 @@ namespace MechanitorImplants
         return false;
       }
 
-      Hediff? existing =
+      existing =
         MechtechSurgeryUtility.FindHediffOnPart(pawn, part, ext.hediffDef);
       (bool hasHediff, bool isLevelHediff, int level) =
         MechtechSurgeryUtility.GetHediffLevelState(existing);
@@ -280,13 +256,11 @@ namespace MechanitorImplants
       MechtechSurgeryExtension ext,
       List<Thing>? ingredients)
     {
-      CompProperties_UseEffectPlaySound? soundProps =
-        ext.implantThingDef.GetCompProperties<CompProperties_UseEffectPlaySound>();
-      if (soundProps?.soundOnUsed != null
+      if (ext.soundOnUsed != null
         && pawn.MapHeld != null
         && pawn.MapHeld == Find.CurrentMap)
       {
-        soundProps.soundOnUsed.PlayOneShot(
+        ext.soundOnUsed.PlayOneShot(
           SoundInfo.InMap(new TargetInfo(pawn.PositionHeld, pawn.MapHeld)));
       }
 
@@ -298,8 +272,7 @@ namespace MechanitorImplants
         return;
       }
 
-      CompProperties_UseEffectGiveQuest? questProps =
-        ext.implantThingDef.GetCompProperties<CompProperties_UseEffectGiveQuest>();
+      CompProperties_UseEffectGiveQuest? questProps = ext.giveQuestProps;
       if (questProps?.quest == null)
       {
         return;
@@ -311,7 +284,7 @@ namespace MechanitorImplants
         return;
       }
 
-      Slate slate = new Slate();
+      Slate slate = new();
       slate.Set("points", StorytellerUtility.DefaultThreatPointsNow(pawn.Map));
       slate.Set("asker", pawn);
       slate.Set("map", pawn.Map);
