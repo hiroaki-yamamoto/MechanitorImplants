@@ -4,6 +4,32 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <Version>1.7</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Krafs.Rimworld.Ref" Version="1.7.5014-unstable" />
+    <PackageReference Include="Lib.Harmony" Version="3.0.0-rc.8" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+      <DebugSymbols>true</DebugSymbols>
+      <DebugType>portable</DebugType>
+      <Optimize>false</Optimize>
+      <DefineConstants>DEBUG</DefineConstants>
+      <WarningLevel>4</WarningLevel>
+      <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+      <DebugType>embedded</DebugType>
+      <Optimize>true</Optimize>
+      <OutputPath>..\$(Version)\Assemblies\</OutputPath>
+      <WarningLevel>4</WarningLevel>
+      <Prefer32Bit>false</Prefer32Bit>
+      <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+      <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+      <GenerateDependencyFile>false</GenerateDependencyFile>
   </PropertyGroup>
 
 </Project>
