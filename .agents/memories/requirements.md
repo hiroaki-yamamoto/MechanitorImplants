@@ -6,13 +6,13 @@ content: Requirement Analysis memo for this mod
 
 # Overview
 This project aims to create a mod that allows mechanitor implants from the
-RimWorld Biotech DLC to be installed via surgery.
+RimWorld Biotech DLC to be installed and removed via surgery.
 
 ## Conditions for Surgically Implantable Implants
 
 The implant must meet all of the following conditions:
 
-- The implant belongs to `Body Parts/Mechtech`.
+- The implant belongs to `Body Parts/Mechtech` (including subcategories).
 - When installed normally, the implant grants its linked Hediff to the
   equipped Pawn.
 
@@ -21,20 +21,27 @@ The implant must meet all of the following conditions:
   installation of implants that meet the "Conditions for Surgically
   Implantable Implants" mentioned above.
 - **Note**: These mechanitor implants also include those added by other
-  mods.
+  mods. If another mod already manually defines an install or remove recipe
+  for the same implant and Hediff, duplicate recipe generation for that
+  operation is skipped.
 - When performed, the surgery behaves identically to standard implant
-  installation.
+  installation (including allowing surgery on non-colonists such as prisoners,
+  slaves, or downed pawns, and preserving Mechlink-specific confirmation,
+  sound, and starting-mech quest behavior).
   - After the surgery, the patient gains the Hediff corresponding to the
     implant.
-    - If the Hediff stacks, the number of Hediffs gained after surgery
-      increases according to the stack count.
+    - If the Hediff stacks (`Hediff_Level`), each installation surgery
+      increments the Hediff stack level by 1 (up to the tier and Hediff
+      maximum).
 - Like other implants, installed implants can be removed via surgery.
   - After the surgery, the patient loses the Hediff corresponding to the
-    implant, and the implant item is extracted just like other implants.
-- If the Hediff stacks, the number of Hediffs lost after surgery increases
-  according to the stack count.
+    implant (or its stack level decreases by 1 if it stacks), and 1 implant
+    item is extracted just like other implants.
+  - If the Hediff stacks, each removal surgery decrements the stack level by
+    1 and removes the Hediff entirely once the level reaches 0.
 - **Note**: Like installation surgery, removal surgery behaves identically
-  to standard implant removal.
+  to standard implant removal (including violation checks and marking
+  extracted Mechlinks so they do not re-trigger the starting-mech quest).
 - When the required implant differs depending on the Hediff count (e.g.,
   Control sublink), implants must be removed in descending order starting
   from the one required to achieve the higher level. In other words, you
