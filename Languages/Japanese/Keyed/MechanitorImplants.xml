@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <MechanitorImplants_InstallLabel>{0}を移植する</MechanitorImplants_InstallLabel>
+  <MechanitorImplants_InstallDesc>{0}を移植する。</MechanitorImplants_InstallDesc>
+  <MechanitorImplants_InstallJob>{0}を移植中。</MechanitorImplants_InstallJob>
+  <MechanitorImplants_RemoveLabel>{0}を摘出する</MechanitorImplants_RemoveLabel>
+  <MechanitorImplants_RemoveDesc>{0}を摘出する。</MechanitorImplants_RemoveDesc>
+  <MechanitorImplants_RemoveJob>{0}を摘出中。</MechanitorImplants_RemoveJob>
+  <MechanitorImplants_MustRemoveHigherTierFirst>上位インプラントを先に摘出する必要があります</MechanitorImplants_MustRemoveHigherTierFirst>
+</LanguageData>
